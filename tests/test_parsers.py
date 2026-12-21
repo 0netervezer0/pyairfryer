@@ -1,6 +1,6 @@
 import pytest
 
-from just_analyse_this_ebay.parsers import (
+from pyairfryer.ebay import (
     is_expected_product_page,
     is_expected_search_page,
     parse_result_rows,
@@ -17,7 +17,7 @@ def test_accepts_matching_ebay_search_url():
 
 def test_rejects_non_search_or_wrong_page():
     assert not is_expected_search_page(
-        "https://www.ebay.com/help/buying/" ,
+        "https://www.ebay.com/help/buying/",
         "iphone",
     )
     assert not is_expected_search_page(
@@ -92,15 +92,19 @@ def test_parse_urls_collects_product_links():
     class FakeCard:
         def __init__( self, href: str ):
             self.link_element = FakeLinkElement( href )
-            self.title_element = type( "FakeTitle", (), { "inner_text": lambda self: "Example title" } )()
-            self.price_element = type( "FakePrice", (), { "inner_text": lambda self: "$10" } )()
+            self.title_element = type(
+                "FakeTitle", (), { "inner_text": lambda self: "Example title" }
+            )()
+            self.price_element = type(
+                "FakePrice", (), { "inner_text": lambda self: "$10" }
+            )()
 
         def query_selector( self, selector: str ):
             if selector == ".s-card__title":
                 return self.title_element
             if selector == ".s-card__price":
                 return self.price_element
-            if selector == ".s-card__link":
+            if selector == ".s-card__link[href]":
                 return self.link_element
             return None
 
@@ -109,7 +113,7 @@ def test_parse_urls_collects_product_links():
         FakeCard( "https://www.ebay.com/itm/2" ),
     ]
 
-    from just_analyse_this_ebay.parsers import parse_urls_from_cards
+    from pyairfryer.ebay import parse_urls_from_cards
 
     assert parse_urls_from_cards( cards ) == [
         "https://www.ebay.com/itm/1",
@@ -121,15 +125,15 @@ def test_wait_for_expected_page_retries_and_succeeds():
     attempts = { "count": 0 }
 
     def probe():
-        attempts["count"] += 1
-        if attempts["count"] < 3:
+        attempts[ "count" ] += 1
+        if attempts[ "count" ] < 3:
             return "https://www.ebay.com/help/buying/", "Help"
         return "https://www.ebay.com/sch/i.html?_nkw=iphone", "iPhone"
 
     reloaded = { "count": 0 }
 
     def reload_page( url ):
-        reloaded["count"] += 1
+        reloaded[ "count" ] += 1
 
     wait_for_expected_page(
         probe = probe,
@@ -140,8 +144,8 @@ def test_wait_for_expected_page_retries_and_succeeds():
         retry_delay_seconds = 0.0,
     )
 
-    assert attempts["count"] == 3
-    assert reloaded["count"] == 2
+    assert attempts[ "count" ] == 3
+    assert reloaded[ "count" ] == 2
 
 
 def test_wait_for_expected_page_reports_page_type_in_error_message():
@@ -157,7 +161,9 @@ def test_wait_for_expected_page_reports_page_type_in_error_message():
             reload_page = reload_page,
             expected_url = "https://www.ebay.com/itm/iphone-case/123456789",
             keywords = "",
-            page_validator = lambda url, page_title: is_expected_product_page( url, page_title ),
+            page_validator = lambda url, page_title: is_expected_product_page(
+                url, page_title
+            ),
             page_description = "product page",
             max_attempts = 1,
             retry_delay_seconds = 0.0,
@@ -166,3 +172,12 @@ def test_wait_for_expected_page_reports_page_type_in_error_message():
     message = str( exc_info.value )
     assert "product page" in message
     assert "search page" not in message
+
+
+def test_rejects_ebay_error_page():
+    assert not is_expected_search_page(
+        "https://www.ebay.com/sch/i.html?_nkw=laptop", "laptop", "Error Page | eBay"
+    )
+    assert not is_expected_product_page(
+        "https://www.ebay.com/itm/1", "Error Page | eBay"
+    )
