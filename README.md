@@ -20,25 +20,31 @@ from pyairfryer import ebay
 with ebay.SearchParser( "laptop" ) as search:
     results = search.parse_results()
 
-for item in results:
-    print( item.title, item.price, item.url )
+    for item in results:
+        print( item.title, item.price, item.url )
 
-if results:
-    with ebay.ProductParser( results[ 0 ].url ) as product:
-        print( product.parse_seller_name() )
-        print( product.parse_specifics_labels() )
-        print( product.parse_specifics_values() )
-        print( product.parse_description() )
+    if results:
+        with ebay.ProductParser( results[ 0 ].url, page = search.page ) as product:
+            print( product.parse_seller_name() )
+            print( product.parse_specifics_labels() )
+            print( product.parse_specifics_values() )
+            print( product.parse_description() )
 ```
 
 Run `python example.py` to write the first page to `output/results.csv`
-and print the seller and description of the first match.
+and print the seller and description of the first match. The example waits
+three seconds before opening the listing in the same tab.
 
 ### Search results
 
 `parse_results()` takes a snapshot on first use and returns a list of immutable
 `pyairfryer.SearchResult` objects. Prices retain the site's formatting.
-Cards missing a title, price or eBay item link are skipped, as are placeholders.
+The parser checks both `.s-card` and `.s-item` layouts. It looks for a direct
+item link or a numeric listing ID on the card. Incomplete cards and placeholders
+are skipped. If no complete card appears within ten seconds and the page has
+no recognized empty-results message, `UnexpectedPageError` reports the number
+of cards, titles, prices and item links found. The example leaves existing CSV
+files untouched on an empty search or parsing error.
 `parse_titles()`, `parse_prices()` and `parse_urls()` read the same snapshot,
 so matching indices refer to the same item. There is no automatic pagination.
 
@@ -51,20 +57,24 @@ Playwright's `TimeoutError` if the body is unavailable after 10 seconds.
 
 ### Browser lifecycle and errors
 
-Both parsers open Chromium in headless mode by default. Pass `headless=False`
-to show the browser. Use a context manager or call `stop()` to release resources.
+Both parsers open Chromium in a visible window by default. Pass `headless=True`
+for background use. Use a context manager or call `stop()` to release resources.
 To reuse an existing synchronous Playwright tab, pass `page=page` to either
 constructor. The parser navigates that tab and leaves it open. Close a
 self-managed parser before opening another one on the same thread.
 
 ### Verification and retries
 
-Navigation times out after 30 seconds. Both parsers check the destination URL,
-page title and HTTP status. By default they try up to three times, waiting
-three seconds between attempts in the same tab. HTTP 403, HTTP 429 and known
-challenge pages raise `pyairfryer.AccessBlockedError` when attempts run out.
-A 403 or 429 with a `Retry-After` header stops immediately so the caller can
-respect the server's cooldown. Other HTTP errors fail immediately.
+Navigation times out after 30 seconds. On an HTTP 200 browser check at
+`/splashui/challenge`, the parser waits up to 15 seconds for eBay to redirect
+the tab. An unresolved check stops the parser unless a manual callback is set.
+HTTP 403, HTTP 429 and the eBay mitigation page immediately raise
+`pyairfryer.AccessBlockedError`. The error includes any `Retry-After` value
+returned with a 403 or 429. Other HTTP errors also stop navigation immediately.
+
+For unexpected destinations, the default policy allows three attempts in
+total. The delay before each retry is `delay_seconds` multiplied by the retry
+number, so the default pauses are three and six seconds.
 Catch `pyairfryer.UnexpectedPageError` to handle both access blocks and
 unexpected destinations.
 

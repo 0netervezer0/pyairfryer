@@ -104,9 +104,10 @@ def test_parse_urls_collects_product_links():
                 return self.title_element
             if selector == ".s-card__price":
                 return self.price_element
-            if selector == ".s-card__link[href]":
-                return self.link_element
             return None
+
+        def query_selector_all( self, selector: str ):
+            return [ self.link_element ] if selector == ".s-card__link[href], a[href]" else []
 
     cards = [
         FakeCard( "https://www.ebay.com/itm/1" ),
@@ -121,7 +122,9 @@ def test_parse_urls_collects_product_links():
     ]
 
 
-def test_wait_for_expected_page_retries_and_succeeds():
+def test_wait_for_expected_page_retries_and_succeeds( monkeypatch ):
+    delays = []
+    monkeypatch.setattr( "pyairfryer._base.time.sleep", delays.append )
     attempts = { "count": 0 }
 
     def probe():
@@ -141,11 +144,12 @@ def test_wait_for_expected_page_retries_and_succeeds():
         expected_url = "https://www.ebay.com/sch/i.html?_nkw=iphone",
         keywords = "iphone",
         max_attempts = 3,
-        retry_delay_seconds = 0.0,
+        retry_delay_seconds = 3.0,
     )
 
     assert attempts[ "count" ] == 3
     assert reloaded[ "count" ] == 2
+    assert delays == [ 3.0, 6.0 ]
 
 
 def test_wait_for_expected_page_reports_page_type_in_error_message():

@@ -5,7 +5,7 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from typing import Self
 
-from playwright.sync_api import Page, sync_playwright
+from playwright.sync_api import Page, Response, sync_playwright
 
 
 @dataclass( frozen = True, slots = True )
@@ -61,9 +61,13 @@ def verify_page(
         except UnexpectedPageError as error:
             if attempt + 1 == policy.max_attempts:
                 raise
-            if isinstance( error, AccessBlockedError ) and on_block is not None:
+            if isinstance( error, AccessBlockedError ):
+                # Reloading an unresolved check can restart it from scratch.
+                if on_block is None:
+                    raise
                 on_block()
-        time.sleep( policy.delay_seconds )
+        # Space out retries for unexpected redirects without changing the first delay.
+        time.sleep( policy.delay_seconds * ( attempt + 1 ) )
         reload_page( expected_url )
 
 
@@ -94,7 +98,7 @@ class BrowserParser:
             def probe() -> tuple[str, str]:
                 title = self.page.title()
                 current = self.page.url
-                if self._status in ( 403, 429 ) or is_challenge( current, title ):
+                if is_challenge( current, title ):
                     raise AccessBlockedError(
                         f"Access blocked on { description }: HTTP { self._status } at { current } (title: { title })"
                     )
@@ -120,16 +124,17 @@ class BrowserParser:
 
     def _navigate( self, url: str ) -> None:
         response = self.page.goto( url, wait_until = "domcontentloaded", timeout = 30_000 )
+        self._check_response( response )
+
+    def _check_response( self, response: Response | None ) -> None:
         self._status = response.status if response else 200
         if response is None:
             return
         if response.status in ( 403, 429 ):
-            # Retry-After can specify a date or a delay in seconds.
-            # Stop retrying and pass the original value to the caller.
-            if cooldown := response.headers.get( "retry-after" ):
-                raise AccessBlockedError(
-                    f"HTTP { response.status } at { response.url }, Retry-After: { cooldown }"
-                )
+            # A denial or rate limit ends navigation before the retry loop.
+            cooldown = response.headers.get( "retry-after" )
+            detail = f", Retry-After: { cooldown }" if cooldown else ""
+            raise AccessBlockedError( f"HTTP { response.status } at { response.url }{ detail }" )
         elif response.status >= 400:
             raise UnexpectedPageError( f"HTTP { response.status } at { response.url }" )
 

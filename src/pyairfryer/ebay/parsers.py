@@ -1,14 +1,19 @@
 from collections.abc import Callable, Iterable
+from time import monotonic
 from urllib.parse import ParseResult, parse_qs, urlencode, urljoin, urlparse
 
-from playwright.sync_api import ElementHandle, Page
+from playwright.sync_api import ElementHandle, Page, Response
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from .._base import (
     DEFAULT_RETRY,
+    AccessBlockedError,
     BaseProductParser,
     BaseSearchParser,
+    BrowserParser,
     RetryPolicy,
     SearchResult,
+    UnexpectedPageError,
     verify_page,
 )
 
@@ -20,6 +25,7 @@ BLOCKED_PAGE_MARKERS = (
     "verify you're a human",
     "security check",
     "request blocked",
+    "access to website blocked",
     "error page | ebay",
     "pardon our interruption",
     "checking your browser",
@@ -87,12 +93,15 @@ def wait_for_expected_page(
     )
 
 
+CARD_SELECTOR = ".s-card, .s-item"
+EMPTY_SELECTOR = ".srp-save-null-search, .srp-river-no-results"
+RESULT_TIMEOUT_SECONDS = 10
 PLACEHOLDERS = ( "Shop on eBay", "to" )
 
 
 def _row( card: ElementHandle, blocked: tuple[str, ...] ) -> tuple[str, str] | None:
-    title_node = card.query_selector( ".s-card__title" )
-    price_node = card.query_selector( ".s-card__price" )
+    title_node = card.query_selector( ".s-card__title" ) or card.query_selector( ".s-item__title" )
+    price_node = card.query_selector( ".s-card__price" ) or card.query_selector( ".s-item__price" )
     if title_node is None or price_node is None:
         return None
 
@@ -115,20 +124,27 @@ def parse_result_rows(
     return [ row for card in cards if ( row := _row( card, blocked_markers ) ) ]
 
 
-def _results( cards: Iterable[ElementHandle] ) -> list[SearchResult]:
-    results = []
-
-    # Read all fields from the same card and skip cards without a product link.
-    for card in cards:
-        row = _row( card, PLACEHOLDERS )
-        if row is None:
-            continue
-        link = card.query_selector( ".s-card__link[href]" )
-        if link is None:
-            continue
+def _product_url( card: ElementHandle ) -> str | None:
+    # A card can contain both a tracking link and a direct link to the listing.
+    for link in card.query_selector_all( ".s-card__link[href], a[href]" ):
         href = ( link.get_attribute( "href" ) or "" ).strip()
         url = urljoin( "https://www.ebay.com/", href )
         if is_expected_product_page( url ):
+            return url
+
+    # Only use explicit listing IDs. Other numbers may identify the seller or ad.
+    for attribute in ( "data-listingid", "data-listing-id" ):
+        listing_id = card.get_attribute( attribute )
+        if listing_id and listing_id.isascii() and listing_id.isdecimal():
+            return f"https://www.ebay.com/itm/{ listing_id }"
+    return None
+
+
+def _results( cards: Iterable[ElementHandle] ) -> list[SearchResult]:
+    results = []
+    for card in cards:
+        row = _row( card, PLACEHOLDERS )
+        if row is not None and ( url := _product_url( card ) ):
             results.append( SearchResult( *row, url ) )
     return results
 
@@ -137,12 +153,45 @@ def parse_urls_from_cards( cards: Iterable[ElementHandle] ) -> list[str]:
     return [ item.url for item in _results( cards ) ]
 
 
-class SearchParser( BaseSearchParser ):
+class _EbayParser( BrowserParser ):
+    def _navigate( self, url: str ) -> None:
+        # A browser check can redirect the tab after the initial document loads.
+        # Track the final document status separately from iframe and asset requests.
+        document = None
+
+        def remember_document( response: Response ) -> None:
+            nonlocal document
+            if response.request.is_navigation_request() and response.frame == self.page.main_frame:
+                document = response
+
+        self.page.on( "response", remember_document )
+        try:
+            super()._navigate( url )
+            if self._status == 200 and urlparse( self.page.url ).path == "/splashui/challenge":
+                try:
+                    self.page.wait_for_url(
+                        lambda current: urlparse( current ).path != "/splashui/challenge",
+                        wait_until = "domcontentloaded",
+                        timeout = 15_000,
+                    )
+                except PlaywrightTimeoutError:
+                    # The redirect may have committed before the new DOM was ready.
+                    if urlparse( self.page.url ).path != "/splashui/challenge":
+                        raise
+                self._check_response( document )
+
+            if urlparse( self.page.url ).path == "/splashui/mitigation":
+                raise AccessBlockedError( "eBay denied access on the mitigation page" )
+        finally:
+            self.page.remove_listener( "response", remember_document )
+
+
+class SearchParser( _EbayParser, BaseSearchParser ):
     def __init__(
         self,
         keywords: str,
         *,
-        headless: bool = True,
+        headless: bool = False,
         page: Page | None = None,
         retry: RetryPolicy = DEFAULT_RETRY,
     ):
@@ -161,15 +210,39 @@ class SearchParser( BaseSearchParser ):
         )
 
     def _read_results( self ) -> list[SearchResult]:
-        return _results( self.page.query_selector_all( ".s-card" ) )
+        # DOMContentLoaded can fire before eBay populates the cards.
+        # Poll the current document without issuing another search request.
+        deadline = monotonic() + RESULT_TIMEOUT_SECONDS
+        while True:
+            if self.page.locator( EMPTY_SELECTOR ).first.is_visible():
+                return []
+
+            cards = self.page.query_selector_all( CARD_SELECTOR )
+            results = _results( cards )
+            if results:
+                return results
+
+            if monotonic() >= deadline:
+                break
+            self.page.wait_for_timeout( 500 )
+
+        # A layout change must not silently overwrite a previous export.
+        titles = self.page.locator( ".s-card__title, .s-item__title" ).count()
+        prices = self.page.locator( ".s-card__price, .s-item__price" ).count()
+        links = self.page.locator( 'a[href*="/itm/"]' ).count()
+        raise UnexpectedPageError(
+            f"Could not read eBay results after { RESULT_TIMEOUT_SECONDS }s "
+            f"(cards={ len( cards ) }, titles={ titles }, prices={ prices }, "
+            f"item links={ links }, page title={ self.page.title()!r })."
+        )
 
 
-class ProductParser( BaseProductParser ):
+class ProductParser( _EbayParser, BaseProductParser ):
     def __init__(
         self,
         product_url: str,
         *,
-        headless: bool = True,
+        headless: bool = False,
         page: Page | None = None,
         retry: RetryPolicy = DEFAULT_RETRY,
     ):
