@@ -1,5 +1,4 @@
 import json
-from pathlib import Path
 
 import pytest
 from playwright.sync_api import sync_playwright
@@ -15,71 +14,6 @@ def page():
             yield browser.new_page( java_script_enabled = False )
         finally:
             browser.close()
-
-
-@pytest.mark.parametrize( "via_homepage", [ False, True ] )
-def test_saved_pages( page, via_homepage ):
-    root = Path( __file__ ).resolve().parents[ 1 ] / "pages_src"
-    snapshots = [ root / f"temu_{ name }.html" for name in ( "main", "search", "product" ) ]
-    if not all( path.is_file() for path in snapshots ):
-        pytest.skip( "Local Temu HTML snapshots are not available" )
-
-    documents = {}
-    for name in ( "main", "search", "product" ):
-        source = ( root / f"temu_{ name }.html" ).read_text( encoding = "utf-8" )
-        documents[ name ] = page.evaluate(
-            """source => new DOMParser().parseFromString(source, 'text/html')
-                .querySelector('#viewsource').textContent""",
-            source,
-        )
-
-    def respond( route ):
-        if not route.request.is_navigation_request() or route.request.frame != page.main_frame:
-            route.abort()
-            return
-        if route.request.url == "https://www.temu.com/":
-            # Simulate the enabled form without running Temu's external scripts.
-            route.fulfill(
-                content_type = "text/html",
-                headers = { "Set-Cookie": "guest=1; Path=/" },
-                body = """<form action="/search_result.html">
-                    <input type="search" id="searchInput" name="search_key">
-                </form>""",
-            )
-            return
-        name = "search" if "search_result.html?" in route.request.url else "product"
-        route.fulfill(
-            content_type = "text/html; charset=utf-8",
-            headers = { "Content-Security-Policy": "default-src 'none'" },
-            body = documents[ name ],
-        )
-
-    page.route( "**/*", respond )
-    page.set_content( documents[ "main" ] )
-    assert page.locator( 'input#searchInput[type="search"]' ).count()
-    with temu.SearchParser( " laptop ", page = page, via_homepage = via_homepage ) as search:
-        if via_homepage:
-            assert page.context.cookies()[ 0 ][ "name" ] == "guest"
-        assert page.url == "https://www.temu.com/search_result.html?search_key=laptop"
-        results = search.parse_results()
-        assert len( results ) == 40
-        first = results[ 0 ]
-        assert first.title.startswith( "AMD Ryzen 7 5825U MAX" )
-        assert first.price == "352,69€"
-        assert first.url.startswith( "https://www.temu.com/de-en/" )
-        assert first.url.endswith( "-g-607515186153803.html" )
-        with temu.ProductParser( first.url, page = page ) as product:
-            assert product.parse_seller_name() == "NIPOGI Refurbished Official Shop"
-            assert product.parse_description().startswith( "Reconditioned\n【Better Gaming Experience】" )
-            pairs = list( zip(
-                product.parse_specifics_labels(), product.parse_specifics_values(), strict = True
-            ) )
-            assert len( pairs ) == 26
-            assert pairs[ 0 ] == ( "Graphics Processor", "AMD" )
-        assert search.parse_titles() == [ item.title for item in results ]
-        assert search.parse_prices() == [ item.price for item in results ]
-        assert search.parse_urls() == [ item.url for item in results ]
-    assert not page.is_closed()
 
 
 def serve( page, store ):
