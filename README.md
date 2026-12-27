@@ -1,7 +1,7 @@
 # pyairfryer
 
 A synchronous Python library for reading marketplace search results and product
-pages with Playwright. Supported marketplaces are eBay.com and Amazon.com.
+pages with Playwright. Supported marketplaces are eBay.com, Amazon.com and Temu.com.
 
 ## Install from source
 
@@ -43,6 +43,31 @@ for Amazon and write to `output/amazon.csv`, run
 python example.py amazon
 ```
 
+For Temu, use `from pyairfryer import temu` with `temu.SearchParser` and
+`temu.ProductParser`. Run `python example.py temu` to write `output/temu.csv`.
+The example opens Temu's homepage and submits the search form in the same
+guest tab. If a security check appears, complete it in Chromium and press
+Enter in the terminal. If Temu requires sign-in, the example stops. Guest
+access depends on the session. A blocked product page leaves the search
+CSV intact.
+
+Use `temu.SearchParser("laptop", via_homepage=True)` for the same form flow.
+Pass an existing Playwright `page` to reuse an open Temu tab. The default
+constructor opens the search URL directly. Both modes wait up to ten seconds
+for page data or a redirect. To handle verification, supply a
+`RetryPolicy(on_challenge=...)`. Without a callback, verification and login
+redirects raise `AccessBlockedError`.
+
+The Temu example keeps Chromium's guest profile in `.playwright/temu/`
+beside `example.py`. Chromium reuses persistent cookies and local storage
+across runs. Temu may still request verification or sign-in. Keep this
+directory private and close the previous run before using it again.
+
+Pass `profile_dir=".playwright/temu"` to either Temu parser to opt in.
+When opening a product from a search, pass only `page=search.page`
+to share the active profile. Without either argument, the parser starts
+a temporary session.
+
 ### Search results
 
 `parse_results()` takes a snapshot on first use and returns a list of immutable
@@ -69,6 +94,12 @@ For Amazon.com, pass a full `/dp/ASIN`, `/name/dp/ASIN` or `/gp/product/ASIN`
 URL. Specifics include the overview and technical tables, with identical
 pairs listed once. The description falls back to feature bullets. Missing
 descriptions and sellers return an empty string.
+
+Temu accepts full Temu.com URLs ending in `-g-<id>.html` or
+`/goods.html?goods_id=<id>`, including regional paths such as `/de-en/`.
+Multiple values for a property are joined with commas. The description includes
+only text blocks. Image-only descriptions and missing sellers return an empty string.
+Missing or invalid product data raises `UnexpectedPageError`.
 
 ### Browser lifecycle and errors
 
@@ -133,11 +164,11 @@ python -m build
 ```
 
 Browser tests serve local HTML through Playwright routes. They do not contact
-eBay or Amazon. Run `python -m pytest tests/test_parsers.py` for browser-free tests.
+eBay, Amazon or Temu. Run `python -m pytest tests/test_parsers.py` for browser-free tests.
 
 Each marketplace lives in its own package under `src/pyairfryer/`.
 Implement `BaseSearchParser._read_results()` and the four `BaseProductParser`
 methods from `_base.py`. Supply the marketplace URL and validator to the base
 constructor, keep selectors in the marketplace package and expose the module
-in `pyairfryer/__init__.py`. Temu, AliExpress, Ozon and Wildberries
+in `pyairfryer/__init__.py`. AliExpress, Ozon and Wildberries
 are planned.
