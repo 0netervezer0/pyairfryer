@@ -20,6 +20,10 @@ def page():
 
 def test_saved_pages( page ):
     root = Path( __file__ ).resolve().parents[ 1 ] / "pages_src"
+    snapshots = [ root / f"amazon_{ name }.html" for name in ( "main", "search", "product" ) ]
+    if not all( path.is_file() for path in snapshots ):
+        pytest.skip( "Local Amazon HTML snapshots are not available" )
+
     documents = {}
     for name in ( "main", "search", "product" ):
         # Firefox saved the syntax-highlighted view-source document.

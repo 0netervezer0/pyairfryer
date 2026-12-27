@@ -20,6 +20,10 @@ def page():
 @pytest.mark.parametrize( "via_homepage", [ False, True ] )
 def test_saved_pages( page, via_homepage ):
     root = Path( __file__ ).resolve().parents[ 1 ] / "pages_src"
+    snapshots = [ root / f"temu_{ name }.html" for name in ( "main", "search", "product" ) ]
+    if not all( path.is_file() for path in snapshots ):
+        pytest.skip( "Local Temu HTML snapshots are not available" )
+
     documents = {}
     for name in ( "main", "search", "product" ):
         source = ( root / f"temu_{ name }.html" ).read_text( encoding = "utf-8" )
