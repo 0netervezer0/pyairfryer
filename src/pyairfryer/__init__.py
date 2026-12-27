@@ -1,4 +1,4 @@
-from . import ebay
+from . import amazon, ebay
 from ._base import AccessBlockedError, RetryPolicy, SearchResult, UnexpectedPageError
 
 __all__ = [
@@ -6,5 +6,6 @@ __all__ = [
     "RetryPolicy",
     "SearchResult",
     "UnexpectedPageError",
+    "amazon",
     "ebay",
 ]

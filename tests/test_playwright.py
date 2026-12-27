@@ -210,6 +210,7 @@ def test_unrecognized_results_can_be_read_again( page, monkeypatch ):
 def test_example_exports_delayed_cards( page, tmp_path, monkeypatch ):
     script = Path( __file__ ).resolve().parents[ 1 ] / "example.py"
     monkeypatch.chdir( tmp_path )
+    monkeypatch.setattr( "sys.argv", [ str( script ) ] )
     search_parser = ebay.SearchParser
     monkeypatch.setattr( ebay, "SearchParser", lambda query: search_parser( query, page = page ) )
     html = """

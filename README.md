@@ -1,7 +1,7 @@
 # pyairfryer
 
 A synchronous Python library for reading marketplace search results and product
-pages with Playwright. The first supported marketplace is eBay.com.
+pages with Playwright. Supported marketplaces are eBay.com and Amazon.com.
 
 ## Install from source
 
@@ -35,13 +35,23 @@ Run `python example.py` to write the first page to `output/results.csv`
 and print the seller and description of the first match. The example waits
 three seconds before opening the listing in the same tab.
 
+For Amazon, import `amazon` from `pyairfryer` and use `amazon.SearchParser`
+and `amazon.ProductParser` with the same arguments. To run the CSV example
+for Amazon and write to `output/amazon.csv`, run
+
+```bash
+python example.py amazon
+```
+
 ### Search results
 
 `parse_results()` takes a snapshot on first use and returns a list of immutable
 `pyairfryer.SearchResult` objects. Prices retain the site's formatting.
-The parser checks both `.s-card` and `.s-item` layouts. It looks for a direct
+The eBay parser checks both `.s-card` and `.s-item` layouts. It looks for a direct
 item link or a numeric listing ID on the card. Incomplete cards and placeholders
-are skipped. If no complete card appears within ten seconds and the page has
+are skipped. Amazon reads the current price from each search result and
+builds a short `/dp/` link from the product identifier (ASIN) when available.
+It falls back to a direct product link. If no complete card appears within ten seconds and the page has
 no recognized empty-results message, `UnexpectedPageError` reports the number
 of cards, titles, prices and item links found. The example leaves existing CSV
 files untouched on an empty search or parsing error.
@@ -54,6 +64,11 @@ Pass a full eBay.com `/itm/` URL to `ProductParser`. The two specifics methods
 return separate lists of strings in page order. A missing seller returns an
 empty string. The description comes from the seller's iframe and may raise
 Playwright's `TimeoutError` if the body is unavailable after 10 seconds.
+
+For Amazon.com, pass a full `/dp/ASIN`, `/name/dp/ASIN` or `/gp/product/ASIN`
+URL. Specifics include the overview and technical tables, with identical
+pairs listed once. The description falls back to feature bullets. Missing
+descriptions and sellers return an empty string.
 
 ### Browser lifecycle and errors
 
@@ -118,11 +133,11 @@ python -m build
 ```
 
 Browser tests serve local HTML through Playwright routes. They do not contact
-eBay. Run `python -m pytest tests/test_parsers.py` for browser-free tests.
+eBay or Amazon. Run `python -m pytest tests/test_parsers.py` for browser-free tests.
 
 Each marketplace lives in its own package under `src/pyairfryer/`.
 Implement `BaseSearchParser._read_results()` and the four `BaseProductParser`
 methods from `_base.py`. Supply the marketplace URL and validator to the base
 constructor, keep selectors in the marketplace package and expose the module
-in `pyairfryer/__init__.py`. Amazon, Temu, AliExpress, Ozon and Wildberries
+in `pyairfryer/__init__.py`. Temu, AliExpress, Ozon and Wildberries
 are planned.
