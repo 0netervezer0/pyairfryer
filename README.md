@@ -1,7 +1,7 @@
 # pyairfryer
 
 A synchronous Python library for reading marketplace search results and product
-pages with Playwright. Supported marketplaces are eBay.com, Amazon.com and Temu.com.
+pages with Playwright. Supported marketplaces are eBay.com, Amazon.com, AliExpress.com and Temu.com.
 
 ## Install from source
 
@@ -42,6 +42,15 @@ for Amazon and write to `output/amazon.csv`, run
 ```bash
 python example.py amazon
 ```
+
+For AliExpress, use `from pyairfryer import aliexpress` with
+`aliexpress.SearchParser("air fryer")` and `aliexpress.ProductParser(url)`.
+The product parser accepts AliExpress.com links such as
+`https://www.aliexpress.com/item/123.html`. Run `python example.py aliexpress`
+to export the first results page to `output/aliexpress.csv` and inspect the
+first product. The example reuses a local profile in `.playwright/aliexpress/`.
+Product fields reflect the rendered page and may be empty for image-only
+descriptions or sections that have not loaded.
 
 For Temu, use `from pyairfryer import temu` with `temu.SearchParser` and
 `temu.ProductParser`. Run `python example.py temu` to write `output/temu.csv`.
@@ -164,7 +173,7 @@ python -m build
 ```
 
 Browser tests serve local HTML through Playwright routes. They do not contact
-eBay, Amazon or Temu. Run `python -m pytest tests/test_parsers.py` for browser-free tests.
+eBay, Amazon, AliExpress or Temu. Run `python -m pytest tests/test_parsers.py` for browser-free tests.
 
 Each marketplace lives in its own package under `src/pyairfryer/`.
 Implement `BaseSearchParser._read_results()` and the four `BaseProductParser`

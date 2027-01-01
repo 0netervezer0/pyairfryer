@@ -1,4 +1,4 @@
-"""Search eBay, Amazon or Temu, export results to CSV and inspect the first product."""
+"""Search eBay, Amazon, AliExpress or Temu, export results to CSV and inspect the first product."""
 
 import argparse
 import csv
@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlparse
 
-from pyairfryer import AccessBlockedError, RetryPolicy, amazon, ebay, temu
+from pyairfryer import AccessBlockedError, RetryPolicy, aliexpress, amazon, ebay, temu
 
 
 def wait_for_temu_verification( page ) -> None:
@@ -19,12 +19,14 @@ def wait_for_temu_verification( page ) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser( description = __doc__ )
-    markets = { "ebay": ebay, "amazon": amazon, "temu": temu }
+    markets = { "aliexpress": aliexpress, "ebay": ebay, "amazon": amazon, "temu": temu }
     parser.add_argument( "marketplace", choices = markets, nargs = "?", default = "ebay" )
     name = parser.parse_args().marketplace
     marketplace = markets[ name ]
     options = {}
     search_options = {}
+    if name == "aliexpress":
+        search_options[ "profile_dir" ] = Path( __file__ ).resolve().parent / ".playwright" / name
     if name == "temu":
         search_options[ "via_homepage" ] = True
         search_options[ "profile_dir" ] = Path( __file__ ).resolve().parent / ".playwright" / "temu"
