@@ -3,6 +3,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable
 from contextlib import ExitStack
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Self
 
 from playwright.sync_api import Page, Response, sync_playwright
@@ -82,17 +83,27 @@ class BrowserParser:
         retry: RetryPolicy = DEFAULT_RETRY,
         headless: bool = True,
         page: Page | None = None,
+        profile_dir: str | Path | None = None,
     ):
+        if page is not None and profile_dir is not None:
+            raise ValueError( "Pass either page or profile_dir" )
         # If setup fails, close only the resources created by this parser.
         # Leave the caller's tab open.
         with ExitStack() as stack:
             if page is None:
                 playwright = stack.enter_context( sync_playwright() )
-                browser = playwright.chromium.launch( headless = headless )
-                stack.callback( browser.close )
-                context = browser.new_context()
+                if profile_dir is None:
+                    browser = playwright.chromium.launch( headless = headless )
+                    stack.callback( browser.close )
+                    context = browser.new_context()
+                else:
+                    directory = Path( profile_dir ).expanduser().resolve()
+                    directory.mkdir( mode = 0o700, parents = True, exist_ok = True )
+                    context = playwright.chromium.launch_persistent_context(
+                        directory, headless = headless
+                    )
                 stack.callback( context.close )
-                page = context.new_page()
+                page = context.pages[ 0 ] if context.pages else context.new_page()
             self.page = page
 
             def probe() -> tuple[str, str]:
