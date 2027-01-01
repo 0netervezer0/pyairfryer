@@ -1,25 +1,30 @@
-"""Search eBay or Amazon, export results to CSV and inspect the first product."""
+"""Search eBay, Amazon or AliExpress, export results to CSV and inspect the first product."""
 
 import argparse
 import csv
 import time
 from pathlib import Path
 
-from pyairfryer import amazon, ebay
+from pyairfryer import aliexpress, amazon, ebay
 
 
 def main() -> None:
     parser = argparse.ArgumentParser( description = __doc__ )
-    parser.add_argument( "marketplace", choices = ( "ebay", "amazon" ), nargs = "?", default = "ebay" )
-    marketplace = amazon if parser.parse_args().marketplace == "amazon" else ebay
-    with marketplace.SearchParser( "laptop" ) as search:
+    markets = { "aliexpress": aliexpress, "ebay": ebay, "amazon": amazon }
+    parser.add_argument( "marketplace", choices = markets, nargs = "?", default = "ebay" )
+    name = parser.parse_args().marketplace
+    marketplace = markets[ name ]
+    options = {}
+    if name == "aliexpress":
+        options[ "profile_dir" ] = Path( __file__ ).resolve().parent / ".playwright" / name
+    with marketplace.SearchParser( "laptop", **options ) as search:
         results = search.parse_results()
 
         if not results:
             print( "No matching items. Existing CSV left unchanged." )
             return
 
-        filename = "amazon.csv" if marketplace is amazon else "results.csv"
+        filename = "results.csv" if name == "ebay" else f"{ name }.csv"
         output = Path( "output" ) / filename
         output.parent.mkdir( exist_ok = True )
         with output.open( "w", newline = "", encoding = "utf-8" ) as file:

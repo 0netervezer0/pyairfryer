@@ -1,7 +1,9 @@
 # pyairfryer
 
+[English documentation](docs/index.md) · [Документация на русском](docs/ru/index.md)
+
 A synchronous Python library for reading marketplace search results and product
-pages with Playwright. Supported marketplaces are eBay.com and Amazon.com.
+pages with Playwright. Supported marketplaces are eBay.com, Amazon.com and AliExpress.com.
 
 ## Install from source
 
@@ -43,6 +45,15 @@ for Amazon and write to `output/amazon.csv`, run
 python example.py amazon
 ```
 
+For AliExpress, use `from pyairfryer import aliexpress` with
+`aliexpress.SearchParser("air fryer")` and `aliexpress.ProductParser(url)`.
+The product parser accepts AliExpress.com links such as
+`https://www.aliexpress.com/item/123.html`. Run `python example.py aliexpress`
+to export the first results page to `output/aliexpress.csv` and inspect the
+first product. The example reuses a local profile in `.playwright/aliexpress/`.
+Product fields reflect the rendered page and may be empty for image-only
+descriptions or sections that have not loaded.
+
 ### Search results
 
 `parse_results()` takes a snapshot on first use and returns a list of immutable
@@ -72,7 +83,7 @@ descriptions and sellers return an empty string.
 
 ### Browser lifecycle and errors
 
-Both parsers open Chromium in a visible window by default. Pass `headless=True`
+Parsers open Chromium in a visible window by default. Pass `headless=True`
 for background use. Use a context manager or call `stop()` to release resources.
 To reuse an existing synchronous Playwright tab, pass `page=page` to either
 constructor. The parser navigates that tab and leaves it open. Close a
@@ -133,11 +144,24 @@ python -m build
 ```
 
 Browser tests serve local HTML through Playwright routes. They do not contact
-eBay or Amazon. Run `python -m pytest tests/test_parsers.py` for browser-free tests.
+eBay, Amazon, or AliExpress. Run `python -m pytest tests/test_parsers.py` for browser-free tests.
 
 Each marketplace lives in its own package under `src/pyairfryer/`.
 Implement `BaseSearchParser._read_results()` and the four `BaseProductParser`
 methods from `_base.py`. Supply the marketplace URL and validator to the base
 constructor, keep selectors in the marketplace package and expose the module
-in `pyairfryer/__init__.py`. Temu, AliExpress, Ozon and Wildberries
+in `pyairfryer/__init__.py`. Ozon and Wildberries
 are planned.
+
+## Documentation
+
+Read the guide in [English](docs/index.md) or [Russian](docs/ru/index.md) on GitHub, or run the searchable
+site locally from the repository root.
+
+```bash
+python -m pip install -e '.[docs]'
+python -m mkdocs serve
+```
+
+Open http://127.0.0.1:8000/ for live previews. Run
+`python -m mkdocs build --strict` to validate and build the site in `site/`.

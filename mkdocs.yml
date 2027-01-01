@@ -1,0 +1,40 @@
+site_name: pyairfryer
+site_url: https://0netervezer0.github.io/pyairfryer/
+repo_url: https://github.com/0netervezer0/pyairfryer
+theme:
+  name: material
+  language: en
+  features:
+    - navigation.footer
+    - content.code.copy
+    - search.highlight
+plugins:
+  - search:
+      lang: [en, ru]
+markdown_extensions:
+  - tables
+  - pymdownx.highlight
+  - pymdownx.superfences
+nav:
+  - English:
+      - Overview: index.md
+      - Getting started: start.md
+      - Examples: examples.md
+      - API reference:
+          - Index: api/index.md
+          - SearchParser and SearchResult: api/search.md
+          - ProductParser: api/product.md
+          - Browser management: api/browser.md
+          - RetryPolicy and errors: api/errors.md
+          - Helper functions: api/helpers.md
+  - Русский:
+    - Обзор: ru/index.md
+    - Первые шаги: ru/start.md
+    - Примеры: ru/examples.md
+    - Справочник API:
+        - Указатель: ru/api/index.md
+        - SearchParser и SearchResult: ru/api/search.md
+        - ProductParser: ru/api/product.md
+        - Управление браузером: ru/api/browser.md
+        - RetryPolicy и ошибки: ru/api/errors.md
+        - Вспомогательные функции: ru/api/helpers.md
