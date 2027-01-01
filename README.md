@@ -1,11 +1,26 @@
 # pyairfryer
 
-[English documentation](docs/index.md) · [Документация на русском](docs/ru/index.md)
+[English documentation](https://0netervezer0.github.io/pyairfryer/) · [Документация на русском](https://0netervezer0.github.io/pyairfryer/ru/)
 
 A synchronous Python library for reading marketplace search results and product
 pages with Playwright. Supported marketplaces are eBay.com, Amazon.com and AliExpress.com.
 
-## Install from source
+## Installation
+
+Use Python 3.12 or later. Install the package and the Chromium browser used by Playwright.
+
+```bash
+python -m pip install pyairfryer
+python -m playwright install chromium
+```
+
+| Marketplace | Module | Search | Product details |
+| --- | --- | --- | --- |
+| eBay.com | `ebay` | Titles, prices, URLs | Seller, specifications, description |
+| Amazon.com | `amazon` | Titles, prices, URLs | Seller, specifications, description |
+| AliExpress.com | `aliexpress` | Titles, prices, URLs | Seller, specifications, description |
+
+### Install from source
 
 Use Python 3.12 or later. From the repository root, run
 
@@ -33,7 +48,7 @@ with ebay.SearchParser( "laptop" ) as search:
             print( product.parse_description() )
 ```
 
-Run `python example.py` to write the first page to `output/results.csv`
+From the repository root, run `python example.py` to write the first page to `output/results.csv`
 and print the seller and description of the first match. The example waits
 three seconds before opening the listing in the same tab.
 
@@ -155,7 +170,7 @@ are planned.
 
 ## Documentation
 
-Read the guide in [English](docs/index.md) or [Russian](docs/ru/index.md) on GitHub, or run the searchable
+Read the guide in [English](https://0netervezer0.github.io/pyairfryer/) or [Russian](https://0netervezer0.github.io/pyairfryer/ru/) on GitHub, or run the searchable
 site locally from the repository root.
 
 ```bash

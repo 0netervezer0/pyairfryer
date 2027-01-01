@@ -1,11 +1,11 @@
 [build-system]
-requires = ["setuptools>=77"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "pyairfryer"
 version = "0.1.0"
-description = "Synchronous Playwright parsers for marketplace search results and product pages"
+description = "Synchronous Playwright parsers for eBay, Amazon and AliExpress"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -13,7 +13,21 @@ authors = [{ name = "NeteRVezeR", email = "netervezer@proton.me" }]
 requires-python = ">=3.12"
 dependencies = ["playwright>=1.43,<2"]
 
+keywords = ["scraping", "playwright", "marketplace", "ebay", "amazon", "aliexpress"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
+]
+
 [project.urls]
+Documentation = "https://0netervezer0.github.io/pyairfryer/"
+Issues = "https://github.com/0netervezer0/pyairfryer/issues"
+Changelog = "https://github.com/0netervezer0/pyairfryer/releases"
 Repository = "https://github.com/0netervezer0/pyairfryer"
 
 [project.optional-dependencies]
