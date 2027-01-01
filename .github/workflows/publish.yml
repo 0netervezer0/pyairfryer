@@ -1,0 +1,75 @@
+name: Package and publish
+
+on:
+  release:
+    types: [published]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    if: github.event_name == 'release'
+    uses: ./.github/workflows/tests.yml
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Match release tag to package version
+        if: github.event_name == 'release'
+        run: |
+          python - <<'PY'
+          import os, tomllib
+          with open("pyproject.toml", "rb") as f:
+              version = tomllib.load(f)["project"]["version"]
+          if os.environ["GITHUB_REF"] != "refs/tags/v" + version:
+              raise SystemExit("Expected release tag v" + version)
+          PY
+      - run: python -m pip install build twine
+      - run: python -m build
+      - run: python -m twine check --strict dist/*
+      - name: Install each distribution in a fresh environment
+        run: |
+          for package in dist/*.whl dist/*.tar.gz; do
+            env_dir=$(mktemp -d)
+            python -m venv "$env_dir"
+            "$env_dir/bin/python" -m pip install "$package"
+            "$env_dir/bin/python" -m pip check
+            "$env_dir/bin/python" -I - <<'PY'
+          from importlib.resources import files
+          from pyairfryer import aliexpress, amazon, ebay, SearchResult, RetryPolicy
+          assert files("pyairfryer").joinpath("py.typed").is_file()
+          for market in (aliexpress, amazon, ebay):
+              assert market.SearchParser and market.ProductParser
+          PY
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: distributions
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'release' && !github.event.release.prerelease
+    needs: [tests, build]
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/pyairfryer/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: distributions
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@release/v1
